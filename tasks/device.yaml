@@ -1,0 +1,15 @@
+- name: Find device files
+  find:
+    paths: "{{ playbook_dir }}/data/devices/"
+    patterns: "*.yml"
+  register: device_files
+
+- name: Read device data
+  set_fact:
+    devices: "{{ devices | default([]) + (lookup('file', devicetype_path.path) | from_yaml_all | list) }}"
+  loop: "{{ device_files.files }}"
+  loop_control:
+    loop_var: devicetype_path
+
+- name: update devices
+

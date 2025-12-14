@@ -1,0 +1,6 @@
+- name: Update power feed with other fields
+  netbox.netbox.netbox_power_feed:
+    netbox_url: http://netbox.local
+    netbox_token: thisIsMyToken
+    data: "{{ power_feed }}"
+    state: present

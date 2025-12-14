@@ -1,0 +1,72 @@
+- name: Find devicetype files
+  find:
+    paths: "{{ playbook_dir }}/data/devicetypes/"
+    patterns: "*.yml"
+  register: devicetype_files
+
+- name: import device types
+  loop: "{{ devicetype_files.files }}"
+  loop_control:
+    loop_var: devicetype_path
+  block:
+    tasks:
+      - name: Read device type data with ports
+        set_fact:
+          devicetype: "{{ lookup('file', devicetype_path.path) | from_yaml }}"
+
+      - name: Create device type within NetBox
+        netbox.netbox.netbox_device_type:
+          netbox_url: http://localhost:8000
+          netbox_token: xxx
+          data: "{{ devicetype | dict2items 
+                | rejectattr('key', 'in', ['power-ports', 'power-outlets', 'module-bays', 'console-ports', 'console-server-ports'])
+                | items2dict }}"
+          state: present
+        register: device_type
+
+      - name: set device_type fact to extend it later for the ports
+        set_fact:
+            device_type_ref:
+              device_type: "{{ device_type.device_type.id }}"
+
+      - name: Create console ports templates
+        netbox.netbox.netbox_console_port_template:
+          netbox_url: http://localhost:8000
+          netbox_token: xxx
+          data: "{{ item | combine(device_type_ref) }}"
+          state: present
+        loop: "{{ devicetype['console-ports'] | default([]) }}"
+
+      - name: Create power-port templates
+        netbox.netbox.netbox_power_port_template:
+          netbox_url: http://localhost:8000
+          netbox_token: xxx
+          data: "{{ item | combine(device_type_ref) }}"
+          state: present
+        loop: "{{ devicetype['power-ports'] | default([]) }}"
+
+      - name: prepare dict key replacement
+        set_fact:
+          dict_target:
+            - { after: power_port_template, before: power_port }
+
+      - name: Create power outlet templates
+        netbox.netbox.netbox_power_outlet_template:
+          netbox_url: http://localhost:8000
+          netbox_token: xxx
+          data: >
+            {{
+              (item
+              | ansible.utils.replace_keys(target=dict_target))
+              | combine(device_type_ref)
+            }}
+          state: present
+        loop: "{{ devicetype['power-outlets'] | default([]) }}"
+
+      - name: Create network interface templates
+        netbox.netbox.netbox_device_interface_template:
+          netbox_url: http://localhost:8000
+          netbox_token: xxx
+          data: "{{ item | combine(device_type_ref) }}"
+          state: present
+        loop: "{{ devicetype['interfaces'] | default([]) }}"
